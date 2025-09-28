@@ -64,7 +64,7 @@ Si une affiliation a permis de déduire plusieurs institutions dans une même no
   )
 ```
 
-Pour la normalisation, et par rapport au loader A, des règles ont été ajoutées pour traiter ses chaînes encodées en HTML entities (universit&#x00E9; => université)
+Pour la normalisation, et par rapport au loader A, des règles ont été ajoutées pour traiter les chaînes encodées en HTML entities (`universit&#x00E9; => université`)
 
 ```js
 .replace(/&#x([0-9A-F]+);|&#([0-9]+);/gi, (match, hex, dec) => \
@@ -73,4 +73,93 @@ Pour la normalisation, et par rapport au loader A, des règles ont été ajouté
 ```
 
 ### Loader C
+
+Troisième test avec l'ajout de la fonction `lowercase` dans le but d'uniformiser les formes d'écritures des codes laboratoires.  
+
+Ils apparaissent avec et sans espaces (UAR076 et UAR 076), `lowercase` permet de toujours séparer les lettres des nombres par un espace.  
+
+Cependant d'autres chaînes ont été modifiées comme *IN2P3* en *I N 2 P 3* ce qui impacte fortement les résultats du web service qui détecte les rnsr.  
+
+Ce test n'est donc pas concluant.
+
+### Loader D 
+
+En parallèle avait été testé l'utilisation de `lowercase` mais aussi la suppression des codes postaux, des termes comme *cedex* ou *cp* ainsi que les suites de 5 chiffres.  
+Le web service reconnaît des noms de structures, dès lors que l'on introduit des adresses, villes, pays cela devient plus compliqué de détecter une structure dans une longue chaîne. On a donc tenté de réduire ces chaînes.
+
+```js
+.lowerCase() \
+.replace(/\b(?:f|cedex|cp|bp)\s*\d{5}\b/g, ' ') \
+.replace(/\b\d{5}\b/g, ' ') \
+```
+
+La suppression des codes postaux a permis d'harmoniser de nombreuses affiliations, on passe à 60 171 ! Mais il reste le problème causé par l'usage de `lowerCase`. Et la combinaison de ces 3 fonctions a entraînné des harmonisations "abusives".
+
+### Loader E 
+
+On retire donc `lowercase` de l'équation et on met à la place une fonction qui permet de normaliser des chaînes semblables à l'oeil humain mais différentes pour la machine.
+
+```js
+.thru(str => str.normalize("NFKC")) 
+```
+
+Cette fonction permet d'harmoniser différents types d'encodages, auparavant des espaces ou accents pouvaient ne pas être reconnus comme semblables, ce n'est désormais plus le cas.
+
+### Loader F
+
+La dernière itération reprend donc l'ensemble des fonctions concluantes avec quelques ajouts dûs à des observations.  
+
+Il restait des termes parasites à l'harmonisation mais aussi à la détection comme *France* ou *boite postale*. Aussi on supprime ceux-ci (France est retiré uniquement quand c'est le dernier mot de la chaîne par précaution)
+
+```js
+[assign]
+path = rawAffiliationStringsNormalized
+value = get("authorships") \
+  .split("@@@") \
+  .nth(0) \
+  .replace(/&#x([0-9A-F]+);|&#([0-9]+);/gi, (match, hex, dec) => \
+    String.fromCharCode(hex ? parseInt(hex, 16) : parseInt(dec, 10)) \
+  ) \
+  .thru(str => str.normalize("NFKC")) \
+  .deburr() \
+  .toLower() \
+  .replace(/[^a-z0-9 ]/g, ' ') \
+  .replace(/\b(?:f|cedex|cp|bp|case postale|boite postale|boite courrier)(?:\s*\d{1,5})?\b/gi, ' ') \
+  .replace(/\b\d{5}\b/g, ' ') \
+  .replace(/\bfrance\s*$/g, ' ') \
+  .replace(/\s+/g, ' ') \
+  .trim()
+```
+
+### Réorganisation des données normalisées
+
+Afin de faciliter le traitement des affiliations il convient de réorganiser le jeu de données. Celui-ci se présente sous cette forme simplifiée :  
+
+| idOpenAlex | rawAffiliationStringsNormalized   |
+|------------|-----------------------------------|
+| Notice 1   | laboratoire A ; laboratoire B     |
+| Notice 2   | laboratoire B ; laboratoire C     |
+
+On utilise l'instruction `[exploding]` pour démultiplier ou éclater les valeurs issues des tableaux en autant de lignes.  
+
+:point_down:  
+
+| rawAffiliationStringsNormalized | idOpenAlex |
+|---------------------------------|------------|
+| laboratoire A                   | Notice 1   |
+| laboratoire B                   | Notice 1   |
+| laboratoire B                   | Notice 2   |
+| laboratoire C                   | Notice 2   |  
+
+  
+
+On applique ensuite l'instruction `[aggregate]` qui va fusionner les lignes pour obtenir ce résultat :  
+
+| rawAffiliationStringsNormalized | idOpenAlex        |
+|---------------------------------|-------------------|
+| laboratoire A                   | Notice 1          |
+| laboratoire B                   | Notice 1, Notice 2|
+| laboratoire C                   | Notice 2          |
+
+Chaque ligne du dataset correspond désormais à une affiliation normalisée et, pour chaque affiliation, sont renseignées toutes notices dans laquelle elle apparaît.
 
