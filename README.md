@@ -26,12 +26,12 @@ Le corpus étudié correspond à l’ensemble des publications recensées par Op
 
 | Loader | Affiliations totales | Affiliations uniques | RNSR différents | Affiliations avec RNSR | Sans RNSR |
 |--------|----------------------|----------------------|-----------------|------------------------|-----------|
-| A      | 165 448              | 77 434               | 1 532           | 60 937                 | 16 497    |
-| B      | 169 162              | 66 021               | 1 534           | 51 422                 | 14 599    |
-| C      | 169 162              | 65 781               | 1 532           | 49 455                 | 16 326    |
-| D      | 169 162              | 60 171               | 1 535           | 44 710                 | 15 461    |
-| E      | 169 162              | 64 288               | 1 527           | 49 703                 | 14 585    |
-| F      | 169 162              | 61 027               | 1 528           | 47 038                 | 13 989    |
+| A      | 165 448              | 77 434 (46,8%)       | 1 532           | 60 937                 | 16 497    |
+| B      | 169 162              | 66 021 (39%)         | 1 534           | 51 422                 | 14 599    |
+| C      | 169 162              | 65 781 (38,8%)       | 1 532           | 49 455                 | 16 326    |
+| D      | 169 162              | 60 171 (35,5%)       | 1 535           | 44 710                 | 15 461    |
+| E      | 169 162              | 64 288 (38%)         | 1 527           | 49 703                 | 14 585    |
+| F      | 169 162              | 61 027 (36%)         | 1 528           | 47 038                 | 13 989    |
 
 
 ### Loader A
@@ -163,3 +163,15 @@ On applique ensuite l'instruction `[aggregate]` qui va fusionner les lignes pour
 
 Chaque ligne du dataset correspond désormais à une affiliation normalisée et, pour chaque affiliation, sont renseignées toutes notices dans laquelle elle apparaît.
 
+
+
+
+>
+```js
+[sort]
+path = rawAffiliationStringsNormalized
+
+[assign]
+path = uri
+value = fix("").uniqueId().padStart(6, "0")
+```
