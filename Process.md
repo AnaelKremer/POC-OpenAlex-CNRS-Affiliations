@@ -558,6 +558,7 @@ value = get('uri').trim()
 13 989 n/a
 1 528 rnsr trouvés
 
+```js
 append = pack
 label = json-lines
 
@@ -670,4 +671,111 @@ reverse = true
 
 [assign]
 path = uri
+value = get('uri').trim()```
+
+--- 
+
+### Loader G
+
+```js
+append = pack
+label = json-lines
+
+# load some plugins to activate some statements
+[use]
+plugin = basics
+plugin = analytics
+
+[unpack]
+
+[exploding]
+id = idOpenAlex
+value = authorships
+
+[replace]
+path = idOpenalex
+value = get("id")
+
+path = authorships
+value = get("value")
+
+[assign]
+path = rawAffiliationStringsNormalized
+value = get("authorships") \
+  .split("@@@") \
+  .nth(0) \
+  .replace(/&#x([0-9A-F]+);|&#([0-9]+);/gi, (match, hex, dec) => \
+    String.fromCharCode(hex ? parseInt(hex, 16) : parseInt(dec, 10)) \
+  ) \
+  .thru(str => str.normalize("NFKC")) \
+  .deburr() \
+  .toLower() \
+  .replace(/^\d+/, "") \
+  .replace(/[^a-z0-9 ]/g, ' ') \
+  .replace(/\b(?:f|cedex|cp|cs|bp|case postale|boite postale|boite courrier)(?:\s*\d{1,5})?\b/gi, ' ') \
+  .replace(/\b\d{5}\b/g, ' ') \
+  .replace(/\bfrance\s*$/g, ' ') \
+  .replace(/universite|university/gi, "univ") \
+  .replace(/boulevard/gi, "bd") \
+  .replace(/avenue/gi, "av") \
+  .replace(/batiments?/gi, "bat") \
+  .thru(str => _.replace(str, /umr\s*(\d+)/i, "umr$1")) \
+  .replace(/\s+/g, ' ') \
+  .replace(/\b(\w+)\s+\1\b/gi, "$1") \
+  .trim()
+
+  [replace]
+path = id
+value = get("rawAffiliationStringsNormalized")
+
+path = value
+value = self()
+
+[aggregate]
+path = id
+
+[replace]
+
+path = rawAffiliationStringsNormalized
+value = get("value").map("rawAffiliationStringsNormalized").first()
+
+path = idOpenalex
+value = get("value").map("idOpenalex")
+
+path = authorships
+value = get("value").map("authorships").uniq()
+
+[sort]
+path = rawAffiliationStringsNormalized
+
+[assign]
+path = uri
+value = fix("").uniqueId().padStart(6, "0")
+
+# Ensures that each object contains an identification key (required by lodex)
+[swing]
+test = pick(['URI', 'uri']).pickBy(_.identity).isEmpty()
+[swing/identify]
+
+# Ignore objects with duplicate URI
+[dedupe]
+ignore = true
+
+# Prevent keys form containing dot path notation (which is forbidden by nodejs mongoDB driver)
+[OBJFlatten]
+separator = fix('.')
+reverse = true
+
+# Uncomment to see each data sent to the database
+#[debug]
+
+[assign]
+path = lodexStamp.importedDate
+value = fix(new Date()).thru(d => d.toDateString())
+path = lodexStamp.usedParser
+value = env('parser')
+path = lodexStamp.uploadedFilename
+value = env('source')
+path = uri
 value = get('uri').trim()
+```
