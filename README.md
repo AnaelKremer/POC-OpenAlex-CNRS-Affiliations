@@ -26,12 +26,13 @@ Le corpus étudié correspond à l’ensemble des publications recensées par Op
 
 | Loader | Affiliations totales | Affiliations uniques | RNSR différents | Affiliations avec RNSR | Sans RNSR |
 |--------|----------------------|----------------------|-----------------|------------------------|-----------|
-| A      | 165 448              | 77 434 (46,8%)       | 1 532           | 60 937                 | 16 497    |
-| B      | 169 162              | 66 021 (39%)         | 1 534           | 51 422                 | 14 599    |
-| C      | 169 162              | 65 781 (38,8%)       | 1 532           | 49 455                 | 16 326    |
-| D      | 169 162              | 60 171 (35,5%)       | 1 535           | 44 710                 | 15 461    |
-| E      | 169 162              | 64 288 (38%)         | 1 527           | 49 703                 | 14 585    |
-| F      | 169 162              | 61 027 (36%)         | 1 528           | 47 038                 | 13 989    |
+| A      | 165 448              | 77 434               | 1 532           | 60 937                 | 16 497    |
+| B      | 169 162              | 66 021               | 1 534           | 51 422                 | 14 599    |
+| C      | 169 162              | 65 781               | 1 532           | 49 455                 | 16 326    |
+| D      | 169 162              | 60 171               | 1 535           | 44 710                 | 15 461    |
+| E      | 169 162              | 64 288               | 1 527           | 49 703                 | 14 585    |
+| F      | 169 162              | 61 027               | 1 528           | 47 038                 | 13 989    |
+| G      | 169 162              | 57 219               | 1 518           | 43 776                 | 13 443    |
 
 
 ### Loader A
@@ -131,6 +132,44 @@ value = get("authorships") \
   .trim()
 ```
 
+---
+
+### Loader G
+
+```js
+[assign]
+path = rawAffiliationStringsNormalized
+value = get("authorships") \
+  .split("@@@") \
+  .nth(0) \
+  .replace(/&#x([0-9A-F]+);|&#([0-9]+);/gi, (match, hex, dec) => \
+    String.fromCharCode(hex ? parseInt(hex, 16) : parseInt(dec, 10)) \
+  ) \
+  .thru(str => str.normalize("NFKC")) \
+  .deburr() \
+  .toLower() \
+  .replace(/^\d+/, "") \
+  .replace(/[^a-z0-9 ]/g, ' ') \
+  .replace(/\b(?:f|cedex|cp|cs|bp|case postale|boite postale|boite courrier)(?:\s*\d{1,5})?\b/gi, ' ') \
+  .replace(/\b\d{5}\b/g, ' ') \
+  .replace(/\bfrance\s*$/g, ' ') \
+  .replace(/universite|university/gi, "univ") \
+  .replace(/boulevard/gi, "bd") \
+  .replace(/avenue/gi, "av") \
+  .replace(/batiments?/gi, "bat") \
+  .thru(str => _.replace(str, /umr\s*(\d+)/i, "umr$1")) \
+  .replace(/\s+/g, ' ') \
+  .replace(/\b(\w+)\s+\1\b/gi, "$1") \
+  .trim()
+```
+
+-  `.replace(/^\d+/, "")` => enlèves les chiffres en début de chaîne. De nombresues chaînes conservent sans doute l'ordre des affiliations et apparaissent comme *"1cnrs"* ou *"2laboratoire"*...
+- Ajout de *"cs"* dans la regex qui supprimme les codes postaux
+- Remplacement des termes *"universite"*, *"university"*, *"boulevard"*, *"avenue"*, *"batiment(s)"* par leurs abréviations.
+- `.thru(str => _.replace(str, /umr\s*(\d+)/i, "umr$1"))` => unformise les types d'écriture des UMR. Désormais il n'y a plus d'espaces, là où c'était le cas, entre *"UMR"* et les chiffres.
+- `.replace(/\b(\w+)\s+\1\b/gi, "$1")` La supression des codes postaux a engendré des répétitions sur les villes. Par ex *"univ paris cd 75000 paris"* est devenu *"univ paris paris"*. Cette regex enlève donc la 2ème occurence d'un terme lorsque celui-ci se repète consécutivement deux fois ou plus.
+
+
 ### Réorganisation des données normalisées
 
 Afin de faciliter le traitement des affiliations il convient de réorganiser le jeu de données. Celui-ci se présente sous cette forme simplifiée :  
@@ -161,7 +200,7 @@ On applique ensuite l'instruction `[aggregate]` qui va fusionner les lignes pour
 | laboratoire B                   | Notice 1, Notice 2|
 | laboratoire C                   | Notice 2          |
 
-Chaque ligne du dataset correspond désormais à une affiliation normalisée et, pour chaque affiliation, sont renseignées toutes notices dans laquelle elle apparaît.
+Chaque ligne du dataset correspond désormais à une affiliation normalisée et, pour chaque affiliation, sont renseignées toutes les notices dans laquelle elle apparaît.
 
 
 
