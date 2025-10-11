@@ -33,6 +33,7 @@ Le corpus étudié correspond à l’ensemble des publications recensées par Op
 | E      | 169 162              | 64 288               | 1 527           | 49 703                 | 14 585    |
 | F      | 169 162              | 61 027               | 1 528           | 47 038                 | 13 989    |
 | G      | 169 162              | 57 219               | 1 518           | 43 776                 | 13 443    |
+| H      | 169 162              | 50 924               | 1 511           | 38 155                 | 12 769    |
 
 
 ### Loader A
@@ -169,6 +170,68 @@ value = get("authorships") \
 - `.thru(str => _.replace(str, /umr\s*(\d+)/i, "umr$1"))` => unformise les types d'écriture des UMR. Désormais il n'y a plus d'espaces, là où c'était le cas, entre *"UMR"* et les chiffres.
 - `.replace(/\b(\w+)\s+\1\b/gi, "$1")` La supression des codes postaux a engendré des répétitions sur les villes. Par ex *"univ paris cd 75000 paris"* est devenu *"univ paris paris"*. Cette regex enlève donc la 2ème occurence d'un terme lorsque celui-ci se repète consécutivement deux fois ou plus.
 
+### Loader H
+
+A ce stade, il reste encore de nombreuses chaînes dont la composition est identique, mais pas l'ordre.  
+
+Par exemple :  
+- cnrs inria irisa univ rennes
+- cnrs irisa inria univ rennes
+- cnrs irisa univ rennes inria
+- cnrs univ rennes irisa inria
+- inria cnrs irisa univ rennes
+- ...
+
+Afin de regrouper ces affiliations on va réaliser plusieurs opérations :
+
+```js
+value = get("rawAffiliationStringsNormalized") \
+    .words() \
+    .sort() \
+    .join("") \
+    .concat( \
+        _.last( \
+            _.split(self.authorships,"@@@"))) \
+    .join("")
+```
+
+Tout d'abord, on découpe les chaînes en mots :  
+
+```json
+[
+  ["cnrs", "inria", "irisa", "univ", "rennes"],
+  ["cnrs", "irisa", "inria", "univ", "rennes"],
+  ["cnrs", "irisa", "univ", "rennes", "inria"],
+  ["cnrs", "univ", "rennes", "irisa", "inria"],
+  ["inria", "cnrs", "irisa", "univ", "rennes"]
+]
+```
+
+On trie ensuite les tableaux par ordre alphabétique :  
+
+```json
+[
+  ["cnrs", "inria", "irisa", "rennes", "univ"],
+  ["cnrs", "inria", "irisa", "rennes", "univ"],
+  ["cnrs", "inria", "irisa", "rennes", "univ"],
+  ["cnrs", "inria", "irisa", "rennes", "univ"],
+  ["cnrs", "inria", "irisa", "rennes", "univ"]
+]
+```
+
+On recrée les chaînes en y adjoignant le ROR (pour être sûr de ne pas trop homogénéiser les données OpenAlex) :
+
+```json
+[
+  "cnrsinriairisarennesunivhttps://ror.org/00myn0z94",
+  "cnrsinriairisarennesunivhttps://ror.org/00myn0z94",
+  "cnrsinriairisarennesunivhttps://ror.org/00myn0z94",
+  "cnrsinriairisarennesunivhttps://ror.org/00myn0z94",
+  "cnrsinriairisarennesunivhttps://ror.org/00myn0z94"
+]
+```
+
+Enfin on pratique une nouvelle agrégation à partir des ces chaînes.
 
 ### Réorganisation des données normalisées
 
